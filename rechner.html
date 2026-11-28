@@ -244,7 +244,7 @@ function showBanner(text, btnLabel, onClick){
   if(btnLabel){ const x = document.createElement("button"); x.type="button"; x.textContent = btnLabel; x.onclick = onClick; b.appendChild(x); }
 }
 
-const APP_KEY = "";   // Trello-API-Schlüssel des Power-Ups (öffentlich, kein Geheimnis)
+const APP_KEY = "da62332461c9f000fc71d3279681e8dc";   // Trello-API-Schlüssel des Power-Ups (öffentlich, kein Geheimnis)
 const PREISE_SHORT = "NrHWIBkJ";
 const t = (window.TrelloPowerUp && window.TrelloPowerUp.iframe)
   ? window.TrelloPowerUp.iframe(APP_KEY ? {appKey: APP_KEY, appName: "Preisrechner"} : undefined) : null;
