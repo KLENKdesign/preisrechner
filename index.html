@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>KLENK Preisrechner Power-Up</title>
+<script src="https://p.trellocdn.com/power-up.min.js"></script></head>
+<body>
+<script>
+var ICON = new URL("icon.svg", window.location.href).href;
+window.TrelloPowerUp.initialize({
+  "board-buttons": function (t) {
+    return [{
+      icon: { dark: ICON, light: ICON },
+      text: "Preisrechner",
+      condition: "always",
+      callback: function (t) {
+        return t.modal({ url: "./rechner.html", title: "Preisrechner", fullscreen: false, height: 760, accentColor: "#2340b8" });
+      }
+    }];
+  }
+});
+</script>
+</body></html>
