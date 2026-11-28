@@ -140,7 +140,7 @@ button.ghost:hover{color:var(--bad)}
         <span class="hint" id="copyHint"></span>
       </div>
       <textarea id="copyFallback" hidden readonly rows="6" style="width:100%;font:inherit;font-size:.85rem"></textarea>
-      <p class="hint" style="margin:0">Preise kommen direkt aus diesem Board. Änderst du einen Preis in einer Karte, stimmt er hier nach „Neu laden“ (oder spätestens nach einer Minute).</p>
+      <p class="hint" style="margin:0">Preise kommen direkt aus dem Board PREISE. Änderst du dort einen Preis in einer Karte, stimmt er hier nach „Neu laden“ (oder spätestens nach einer Minute).</p>
     </section>
   </div>
 </div>
@@ -244,23 +244,65 @@ function showBanner(text, btnLabel, onClick){
   if(btnLabel){ const x = document.createElement("button"); x.type="button"; x.textContent = btnLabel; x.onclick = onClick; b.appendChild(x); }
 }
 
-let lastErr = null;
-const t = (window.TrelloPowerUp && window.TrelloPowerUp.iframe) ? window.TrelloPowerUp.iframe() : null;
+const APP_KEY = "";   // Trello-API-Schlüssel des Power-Ups (öffentlich, kein Geheimnis)
+const PREISE_SHORT = "NrHWIBkJ";
+const t = (window.TrelloPowerUp && window.TrelloPowerUp.iframe)
+  ? window.TrelloPowerUp.iframe(APP_KEY ? {appKey: APP_KEY, appName: "Preisrechner"} : undefined) : null;
+let onPreise = false, extrasByCard = {};
+const stampNow = () => new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+async function restToken(){
+  if(!APP_KEY) return null;
+  try{ const api = t.getRestApi(); return (await api.isAuthorized()) ? await api.getToken() : null; }catch(e){ return null; }
+}
+async function authorize(){
+  try{ await t.getRestApi().authorize({scope:"read", expiration:"never"}); load(); }
+  catch(e){ showBanner("Die Freigabe hat nicht geklappt. Bitte nochmal versuchen (Pop-ups erlauben).", "Nochmal", authorize); }
+}
+async function viaRest(token){
+  const q = "key=" + encodeURIComponent(APP_KEY) + "&token=" + encodeURIComponent(token);
+  const base = "https://api.trello.com/1/boards/" + PREISE_SHORT;
+  const [lists, cl] = await Promise.all([
+    fetch(base + "/lists?cards=open&card_fields=name,desc,closed,url&fields=name&" + q).then(r => { if(!r.ok) throw r.status; return r.json(); }),
+    fetch(base + "/checklists?fields=name,idCard&checkItem_fields=name&" + q).then(r => r.ok ? r.json() : []).catch(() => [])
+  ]);
+  extrasByCard = {};
+  for(const c of cl) for(const it of (c.checkItems||[])){
+    const p = parsePriceLine(it.name||""); if(!p || !(p.label||p.note)) continue;
+    (extrasByCard[c.idCard] = extrasByCard[c.idCard] || []).push({label:p.label||p.note, note:p.label?p.note:"", price:p.price});
+  }
+  const nodes = [];
+  for(const l of lists) for(const c of (l.cards||[])) nodes.push(Object.assign({}, c, {id:c.id, list:{name:l.name}}));
+  return nodes;
+}
 async function load(){
-  if(!t){ setStatus("err","Nicht in Trello geöffnet"); showBanner("Diese Seite funktioniert nur über den Knopf „Preisrechner“ im Trello-Board PREISE."); return; }
+  if(!t){ setStatus("err","Nicht in Trello geöffnet"); showBanner("Diese Seite funktioniert nur über den Knopf „Preisrechner“ in Trello."); return; }
   setStatus("", "Lade Preise …");
   try{
-    const [lists, cards] = await Promise.all([t.lists("id","name"), t.cards("id","name","desc","idList","closed","url")]);
-    const lm = {}; lists.forEach(l => lm[l.id] = l.name);
-    ingest({cards:{nodes: cards.map(c => Object.assign({}, c, {list:{name: lm[c.idList] || ""}}))}});
-    showBanner("");
-    setStatus("ok", "Aus dem Board · Stand " + new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}));
+    try{ const b = await t.board("shortLink"); onPreise = b.shortLink === PREISE_SHORT; }catch(e){ onPreise = false; }
+    const token = await restToken();
+    let nodes;
+    if(token){ nodes = await viaRest(token); }
+    else if(onPreise){
+      const [lists, cards] = await Promise.all([t.lists("id","name"), t.cards("id","name","desc","idList","closed","url")]);
+      const lm = {}; lists.forEach(l => lm[l.id] = l.name);
+      nodes = cards.map(c => Object.assign({}, c, {list:{name: lm[c.idList] || ""}}));
+    } else {
+      setStatus("err","Freigabe nötig");
+      if(!APP_KEY){ showBanner("Der Rechner ist für dieses Board noch nicht fertig eingerichtet."); return; }
+      showBanner("Damit der Rechner die Preise aus dem Board PREISE lesen kann, einmal Trello-Zugriff erlauben.", "Zugriff erlauben", authorize);
+      return;
+    }
+    ingest({cards:{nodes}});
+    if(!token && onPreise && APP_KEY) showBanner("Tipp: Mit einmaliger Freigabe zeigt der Rechner auch die Zusätze aus den Checklisten.", "Freigeben", authorize);
+    else showBanner("");
+    setStatus("ok", "Aus dem Board PREISE · Stand " + stampNow());
   }catch(e){
+    if(e === 401){ showBanner("Die Trello-Freigabe ist abgelaufen.", "Neu erlauben", authorize); setStatus("err","Freigabe nötig"); return; }
     setStatus("err", articles.length ? "Letzter Stand bleibt sichtbar" : "Keine Preise");
     showBanner("Die Preise konnten nicht gelesen werden. Bitte nochmal versuchen oder das Fenster schließen und neu öffnen.", "Nochmal", load);
   }
 }
-async function loadCardExtras(art){ return []; }
+async function loadCardExtras(art){ return extrasByCard[art.id] || []; }
 
 /* ---------- Anzeige: Artikel ---------- */
 function renderCats(){
