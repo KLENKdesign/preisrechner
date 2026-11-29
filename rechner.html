@@ -18,6 +18,7 @@
   --bg:#11151d; --surface:#1a202b; --ink:#e7ebf2; --muted:#9aa4b6; --line:#2c3443;
   --accent:#8ea2ff; --accent-ink:#0e1430; --accent-soft:#232c4a; --warn:#ffb85c; --warn-soft:#3a2a12; --bad:#ff8a80; color-scheme:dark}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.45;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 110px}
 .wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
@@ -246,7 +247,8 @@ function showBanner(text, btnLabel, onClick){
 
 const APP_KEY = "da62332461c9f000fc71d3279681e8dc";   // Trello-API-Schlüssel des Power-Ups (öffentlich, kein Geheimnis)
 const PREISE_SHORT = "NrHWIBkJ";
-const t = (window.TrelloPowerUp && window.TrelloPowerUp.iframe)
+const inFrame = (() => { try{ return window.self !== window.top; }catch(e){ return true; } })();
+const t = (inFrame && window.TrelloPowerUp && window.TrelloPowerUp.iframe)
   ? window.TrelloPowerUp.iframe(APP_KEY ? {appKey: APP_KEY, appName: "Preisrechner"} : undefined) : null;
 let onPreise = false, extrasByCard = {};
 const stampNow = () => new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
