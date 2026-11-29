@@ -250,8 +250,23 @@ const t = (window.TrelloPowerUp && window.TrelloPowerUp.iframe)
   ? window.TrelloPowerUp.iframe(APP_KEY ? {appKey: APP_KEY, appName: "Preisrechner"} : undefined) : null;
 let onPreise = false, extrasByCard = {};
 const stampNow = () => new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+const TOKEN_KEY = "klenk-trello-token";
+function grabToken(){
+  const m = location.hash.match(/token=([0-9a-zA-Z]+)/);
+  if(m){ try{ localStorage.setItem(TOKEN_KEY, m[1]); }catch(e){} history.replaceState(null, "", location.pathname + location.search); return true; }
+  return false;
+}
+grabToken();
+window.addEventListener("hashchange", () => { if(grabToken()) load(); });
+function storedToken(){ try{ return localStorage.getItem(TOKEN_KEY); }catch(e){ return null; } }
+function loginStandalone(){
+  const back = location.origin + location.pathname;
+  location.href = "https://trello.com/1/authorize?expiration=never&scope=read&response_type=token&callback_method=fragment&name=" +
+    encodeURIComponent("KLENK Preisrechner") + "&key=" + APP_KEY + "&return_url=" + encodeURIComponent(back);
+}
 async function restToken(){
   if(!APP_KEY) return null;
+  if(!t) return storedToken();
   try{ const api = t.getRestApi(); return (await api.isAuthorized()) ? await api.getToken() : null; }catch(e){ return null; }
 }
 async function authorize(){
@@ -275,7 +290,18 @@ async function viaRest(token){
   return nodes;
 }
 async function load(){
-  if(!t){ setStatus("err","Nicht in Trello geöffnet"); showBanner("Diese Seite funktioniert nur über den Knopf „Preisrechner“ in Trello."); return; }
+  if(!t){
+    const tok = storedToken();
+    if(!tok){ setStatus("err","Anmeldung nötig"); showBanner("Einmal mit deinem Trello-Konto anmelden, dann lädt der Rechner die Preise aus dem Board PREISE.", "Mit Trello anmelden", loginStandalone); return; }
+    setStatus("", "Lade Preise …");
+    try{ ingest({cards:{nodes: await viaRest(tok)}}); showBanner(""); setStatus("ok", "Aus dem Board PREISE · Stand " + stampNow()); }
+    catch(e){
+      if(e === 401){ try{ localStorage.removeItem(TOKEN_KEY); }catch(_){} showBanner("Die Trello-Anmeldung ist abgelaufen.", "Neu anmelden", loginStandalone); setStatus("err","Anmeldung nötig"); return; }
+      setStatus("err", articles.length ? "Letzter Stand bleibt sichtbar" : "Keine Preise");
+      showBanner("Die Preise konnten nicht gelesen werden.", "Nochmal", load);
+    }
+    return;
+  }
   setStatus("", "Lade Preise …");
   try{
     try{ const b = await t.board("shortLink"); onPreise = b.shortLink === PREISE_SHORT; }catch(e){ onPreise = false; }
